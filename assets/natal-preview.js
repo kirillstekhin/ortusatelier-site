@@ -292,7 +292,7 @@ function glyphSvg(name, cx, cy, size, color) {
 }
 
 function pt(lon, r, asc) {                    // долгота → точка кольца; ASC слева
-  const a = (180.0 - (lon - asc)) * Math.PI / 180.0;
+  const a = (180.0 + (lon - asc)) * Math.PI / 180.0;
   return [CX + r * Math.cos(a), CY - r * Math.sin(a)];
 }
 
@@ -421,7 +421,7 @@ function leavesAndPlanets(t, gid, asc, bodies, ring) {
   for (const name of ORDER) {
     const lon = bodies[name];
     const [x, y] = pt(lon, PETAL_R, asc);
-    const ang = (180.0 - (lon - asc)) * Math.PI / 180.0;
+    const ang = (180.0 + (lon - asc)) * Math.PI / 180.0;
     const ux = Math.cos(ang), uy = -Math.sin(ang);
     const px = -uy, py = ux;
     const ref = t.leaf || `url(#outer${gid})`;
