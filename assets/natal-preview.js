@@ -176,7 +176,7 @@ function chart(dateStr, timeStr, lat, lon, tz) {
 
 const W = 1050, CX = 525.0, CY = 590.0, RSKY = 475.0, PETAL_R = 295.0;
 const DISC_TOP = 115.0, TITLE_GAP = 125.0;   // канон 3:4: 115 + диск 950 + 125 + текстовый блок 210 = 1400
-const ORBS = [[0, 7], [60, 5], [90, 6], [120, 6], [180, 7]];                    // аспект°, орб°
+const ORBS = [[0, 6], [60, 5], [90, 6], [120, 6], [180, 6]];                    // аспект°, орб°
 const ORDER = ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'];
 const GLYPH_PATHS = {
   Sun:     ['<circle cx="12" cy="12" r="7"/>', '<circle cx="12" cy="12" r="1.7" fill="CUR" stroke="none"/>'],
@@ -521,7 +521,18 @@ function discElements(t, gid, F, A, fadeFaint) {
     petals(t, gid, asc, bodies, asp, PETAL_R, 0.34, 1.0 * fillMul, 1.0, 'outer', opMul),
     '</g>',
     leavesAndPlanets(t, gid, asc, bodies, A ? A.ring : clusterRings(bodies)),
+    ...ascMark(t, asc),
   ];
+}
+
+/* метка ASC на левом краю диска (04.12.2026) — natal_poster.asc_mark */
+function ascMark(t, asc) {
+  const [x1, y1] = pt(asc, RSKY, asc), [x2, y2] = pt(asc, RSKY - 22, asc), [tx, ty] = pt(asc, RSKY - 42, asc);
+  return [`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" `
+          + `stroke="${t.accent}" stroke-width="3" stroke-linecap="round"/>`,
+          `<text x="${tx.toFixed(1)}" y="${(ty + 6).toFixed(1)}" text-anchor="middle" fill="${t.accent}" `
+          + `font-family="${META_FONT}" font-size="17" letter-spacing=".08em" stroke="${t.bg}" stroke-width="4" `
+          + `paint-order="stroke">ASC</text>`];
 }
 
 /* A (кадр анимации): {lst, lat, bodies, asc, asp:[[n1,n2,ang,alpha]…], ring, lod} или null */
