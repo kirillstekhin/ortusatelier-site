@@ -479,9 +479,46 @@ function textBlock(o, asc) {
 function honestFrame(o) {
   const key = THEME_TOKENS[o.theme] || 'copper-bloom';
   const c = chart(o.dateStr, o.timeStr, o.lat, o.lon, o.tz);
+  /* точки карты MC / жребии Фортуны и Духа — на каждой натальной (12.12.2026), как natal_poster.extra_points;
+     до привязки места их нет: асцендент ещё не настоящий */
+  const extras = o.placeBound !== false ? extraPoints(c.jd, o.lon, c.asc, c.bodies) : null;
+  const text = textBlock(o, c.asc);
+  if (extras) {
+    text.foot = text.foot.replace(`RISING ${signOf(c.asc).toUpperCase()}`, `RISING ${degSign(c.asc)}`);
+    text.xline = EXTRA_KEYS.map(k => `${EXTRA_NAMES[k]} ${degSign(extras[k])}`).join(' · ');
+  }
   return { key, H: canvasH(o.frameType, o.size), eps: c.obliquity,
            lst: pyMod(gmstDeg(c.jd) + o.lon, 360.0), lat: o.lat,
-           bodies: c.bodies, asc: c.asc, text: textBlock(o, c.asc) };
+           bodies: c.bodies, asc: c.asc, text, extras };
+}
+
+/* ephem.midheaven / ephem.lots / natal_poster.deg_sign — порт 1:1 */
+const EXTRA_KEYS = ['mc', 'fortune', 'spirit'];
+const EXTRA_NAMES = { mc: 'MIDHEAVEN', fortune: 'FORTUNE', spirit: 'SPIRIT' };
+const EXTRA_MARK = { mc: 'MC', fortune: 'PF', spirit: 'PS' };
+function degSign(lon) { return `${Math.floor(pyMod(lon, 30.0))}° ${signOf(lon).toUpperCase()}`; }
+function extraPoints(jd, lon, asc, bodies) {
+  const eps = obliquity(jd) * D2R, ramc = (gmstDeg(jd) + lon) * D2R;
+  const mc = pyMod(Math.atan2(Math.sin(ramc), Math.cos(ramc) * Math.cos(eps)) * R2D, 360.0);
+  const day = pyMod(bodies.Sun - asc, 360.0) > 180.0;
+  const a = pyMod(asc + bodies.Moon - bodies.Sun, 360.0), b = pyMod(asc + bodies.Sun - bodies.Moon, 360.0);
+  return { mc, fortune: day ? a : b, spirit: day ? b : a };
+}
+/* метки точек на краю диска — natal_poster.extra_marks: соседи ближе 12° — подпись глубже */
+function extraMarks(t, asc, pts) {
+  const s = [], placed = [asc];
+  for (const k of Object.keys(pts).sort((x, y) => pts[x] - pts[y])) {
+    const lam = pts[k];
+    const near = placed.filter(q => Math.abs(pyMod(lam - q + 180.0, 360.0) - 180.0) < 12).length;
+    placed.push(lam);
+    const [x1, y1] = pt(lam, RSKY, asc), [x2, y2] = pt(lam, RSKY - 22, asc), [tx, ty] = pt(lam, RSKY - 42 - 30 * near, asc);
+    s.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" `
+           + `stroke="${t.accent}" stroke-width="3" stroke-linecap="round"/>`);
+    s.push(`<text x="${tx.toFixed(1)}" y="${(ty + 6).toFixed(1)}" text-anchor="middle" fill="${t.accent}" `
+           + `font-family="${META_FONT}" font-size="17" letter-spacing=".08em" stroke="${t.bg}" stroke-width="4" `
+           + `paint-order="stroke">${EXTRA_MARK[k]}</text>`);
+  }
+  return s;
 }
 
 /* defs листа: градиенты неба и лепестков, маска диска, свечение — одни на лист и на оба диска пары */
@@ -548,6 +585,7 @@ function renderFrame(F, A, fadeFaint) {
      ⚠️Формула и формат чисел — как в natal_poster.py (render); сверка — check_preview_parity.py. */
   const sDisc = Math.min(1.0, (H - DISC_TOP - TITLE_GAP - 210.0) / (2 * RSKY));
   let disc = discElements(t, gid, F, A, fadeFaint);
+  if (F.extras && !A) disc = disc.concat(extraMarks(t, F.asc, F.extras));   // в анимации колесо ещё вращается — метки на готовом листе
   if (sDisc < 1.0) {
     const dy = DISC_TOP + RSKY * sDisc - CY;
     disc = [`<g transform="translate(0,${dy.toFixed(2)}) translate(${CX},${CY}) scale(${sDisc.toFixed(5)}) `
@@ -565,6 +603,8 @@ function renderFrame(F, A, fadeFaint) {
     `<line x1="${W / 2 - 105}" y1="${H - 115}" x2="${W / 2 + 105}" y2="${H - 115}" stroke="${t.accent}" stroke-width="2" opacity=".9"/>`,
     `<text x="${W / 2}" y="${H - 70}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
       + `font-size="20" letter-spacing=".22em">${esc(tx.foot)}</text>`,
+    ...(tx.xline ? [`<text x="${W / 2}" y="${H - 36}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
+      + `font-size="${fitSize(tx.xline, null, 18, 0.18, 11)}" letter-spacing=".18em">${esc(tx.xline)}</text>`] : []),
     '</svg>',
   ].join('');
 }
