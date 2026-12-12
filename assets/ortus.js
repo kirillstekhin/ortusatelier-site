@@ -38,7 +38,55 @@ const state = {
 };
 let placeBound = false;          // человек привязал место (клик/автоприменение) — без этого не продаём
 
-function formatToken() { return state.frameType.toUpperCase() + state.size; }
+/* ── ЦИФРОВОЙ ФАЙЛ £4.99 (12.12.2026, владелец: «делай на все 4») ──
+   Та же форма и те же проверки, что у печатной покупки: кнопка цифры лишь переключает режим и жмёт основную.
+   Формат уходит на сервер как DIGITAL<размер>, рама — NONE; цену и вид оплаты решает сервер (functions/api/design.js).
+   До Рождества блок стоит НАД печатной покупкой, потом — под ней. */
+const DIGITAL_PRICE = 4.99;
+const DIGITAL_FIRST_UNTIL = '2026-12-25T00:00:00Z';
+let digitalMode = false, viaDigital = false;
+function setBuyMode(digital) {
+  let last = null;
+  try { last = sessionStorage.getItem('ortus_buy_mode'); } catch (e) {}
+  if (last !== (digital ? 'digital' : 'print')) { attemptId = null; saveAttempt(); }   // другой товар — попытка новая
+  try { sessionStorage.setItem('ortus_buy_mode', digital ? 'digital' : 'print'); } catch (e) {}
+  digitalMode = digital;
+}
+function formatToken() { return (digitalMode ? 'DIGITAL' : state.frameType.toUpperCase()) + state.size; }
+function renderDigital() {
+  const el = document.querySelector('#og-digital .d-size');
+  if (el) el.textContent = (SIZES.find(x => x[0] === state.size) || SIZES[0])[1];
+}
+function attachDigital() {
+  const buy = document.getElementById('ns-buy');
+  const row = buy && buy.closest('.cfg-buy');
+  if (!row || document.getElementById('og-digital')) return;
+  const first = Date.now() < Date.parse(DIGITAL_FIRST_UNTIL);
+  const box = document.createElement('div');
+  box.id = 'og-digital';
+  box.style.cssText = 'margin:26px 0 0;padding:20px 20px 18px;border:1px solid var(--copper,#b87333);border-radius:4px;text-align:center;' +
+    'background:rgba(184,115,51,.07)';
+  box.innerHTML =
+    '<div style="font:500 11.5px/1.4 \'IBM Plex Mono\',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--copper,#b87333);margin-bottom:8px">' +
+    (first ? 'Too late for Christmas post? Get it by email' : 'Printing it yourself, or need it tonight?') + '</div>' +
+    '<div style="font:500 40px/1.1 \'Cormorant Garamond\',Georgia,serif;color:var(--ink)">\u00a3' + DIGITAL_PRICE.toFixed(2) + '</div>' +
+    '<div style="font:400 13px/1.5 \'IBM Plex Sans\',sans-serif;opacity:.8;margin:4px 0 14px">Digital file \u00b7 PNG 300&nbsp;dpi + PDF \u00b7 <span class="d-size"></span></div>' +
+    '<button type="button" class="btn btn-copper" id="og-digital-buy" style="display:inline-block;border:0;cursor:pointer;font-size:15px">Get the digital file</button>' +
+    '<div class="cfg-note">A print-ready file of this design, not a printed poster. Ready in about 10 minutes: download it right after payment, ' +
+    'and we email it too. Print it at home or at any photo shop, or forward it as the gift. Something wrong? Reply to the email and we send a ' +
+    'corrected file free. By paying you ask us to make the file now and agree that the 14-day right to cancel ends once it is sent.</div>';
+  row.insertAdjacentElement(first ? 'beforebegin' : 'afterend', box);
+  if (first) {
+    const or = document.createElement('div');
+    or.style.cssText = 'font:500 11.5px/1.4 \'IBM Plex Mono\',monospace;letter-spacing:.16em;text-transform:uppercase;opacity:.65;margin-bottom:6px';
+    or.textContent = 'Or the printed poster, delivered';
+    row.insertAdjacentElement('afterbegin', or);
+  }
+  renderDigital();
+  /* режим ставится ДО основного обработчика кнопки покупки (capture) — он общий для обоих товаров */
+  buy.addEventListener('click', () => { setBuyMode(viaDigital); viaDigital = false; }, true);
+  document.getElementById('og-digital-buy').addEventListener('click', () => { viaDigital = true; buy.click(); });
+}
 
 function tzOffsetHours(iana, dateStr, timeStr) {
   try {
@@ -59,7 +107,7 @@ function designCode() {
   const la = (state.lat >= 0 ? 'N' : 'S') + Math.abs(Math.round(state.lat * 10000));
   const lo = (state.lon >= 0 ? 'E' : 'W') + Math.abs(Math.round(state.lon * 10000));
   const z = 'Z' + Math.round(state.tz * 60);
-  const frame = state.frameType === 'classic' ? state.frameColor.toUpperCase() : 'NONE';
+  const frame = !digitalMode && state.frameType === 'classic' ? state.frameColor.toUpperCase() : 'NONE';
   return `NT2-${d}-${t}-${la}-${lo}-${z}-${state.theme.toUpperCase()}-${formatToken()}-${frame}`;
 }
 
@@ -72,6 +120,7 @@ function refresh() {
   state.tz = tzOffsetHours(state.iana, state.dateStr, state.timeStr);
   const p = `£${price().toFixed(2)}`;
   document.getElementById('ns-price').textContent = p;
+  renderDigital();
   document.getElementById('ns-buy').textContent = `Create my chart — ${p}`;
   document.getElementById('ns-colors').hidden = state.frameType !== 'classic';
   document.querySelectorAll('#ns-formats .cfg-opt').forEach(b =>
@@ -542,6 +591,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('ns-colors').innerHTML = COLORS.map(c =>
     `<button type="button" class="cfg-opt${c === 'gold' ? ' active' : ''}" data-color="${c}">${c[0].toUpperCase() + c.slice(1)}</button>`).join('');
   attachGeocode();
+  attachDigital();
   attachControls();
   /* ⑥ВОЗВРАТ ИЗ STRIPE (или «назад») НЕ ДОЛЖЕН СТИРАТЬ ВВЕДЁННОЕ. Черновик кладётся
      в sessionStorage перед уходом на оплату и поднимается здесь. ⚠️Место считается

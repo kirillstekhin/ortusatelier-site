@@ -105,6 +105,13 @@ export const ORTUS = {
     "couple/CLASSIC3040": { pence: 6999, price: "price_1UIpj0K6RIyYA8uFPpi8EIdQ" },
     "couple/CLASSIC4050": { pence: 7999, price: "price_1UIpj2K6RIyYA8uFKth1Zgp0" },
     "couple/CLASSIC5070": { pence: 8999, price: "price_1UIpj4K6RIyYA8uFGXZTTi8v" },
+    // ЦИФРОВОЙ ФАЙЛ (12.12.2026, владелец: «делай на все 4», £4.99): один Price на режим; у пары цифры нет
+    "natal/DIGITAL3040": { pence: 499, price: "price_1UltDrK6RIyYA8uF3IcES2vv" },
+    "natal/DIGITAL4050": { pence: 499, price: "price_1UltDrK6RIyYA8uF3IcES2vv" },
+    "natal/DIGITAL5070": { pence: 499, price: "price_1UltDrK6RIyYA8uF3IcES2vv" },
+    "family/DIGITAL3040": { pence: 499, price: "price_1UltDrK6RIyYA8uF3IcES2vv" },
+    "family/DIGITAL4050": { pence: 499, price: "price_1UltDrK6RIyYA8uF3IcES2vv" },
+    "family/DIGITAL5070": { pence: 499, price: "price_1UltDrK6RIyYA8uF3IcES2vv" },
   },
   /* ⚠️Заполняется `tools/stripe_test_catalog.py` — он же переиспользует уже созданные
      объекты, чтобы повторные прогоны не плодили товары в тестовом режиме. */
@@ -127,12 +134,40 @@ export const ORTUS = {
     "couple/CLASSIC3040": { pence: 6999, price: "price_1UIpjQK6RIyYA8uFLy8IZRYD" },
     "couple/CLASSIC4050": { pence: 7999, price: "price_1UIpjSK6RIyYA8uFZCT1xbf9" },
     "couple/CLASSIC5070": { pence: 8999, price: "price_1UIpjUK6RIyYA8uFLHTWakmP" },
+    // ЦИФРОВОЙ ФАЙЛ (12.12.2026, владелец: «делай на все 4», £4.99): один Price на режим; у пары цифры нет
+    "natal/DIGITAL3040": { pence: 499, price: "price_1UltDjK6RIyYA8uFt46pKEsi" },
+    "natal/DIGITAL4050": { pence: 499, price: "price_1UltDjK6RIyYA8uFt46pKEsi" },
+    "natal/DIGITAL5070": { pence: 499, price: "price_1UltDjK6RIyYA8uFt46pKEsi" },
+    "family/DIGITAL3040": { pence: 499, price: "price_1UltDjK6RIyYA8uFt46pKEsi" },
+    "family/DIGITAL4050": { pence: 499, price: "price_1UltDjK6RIyYA8uFt46pKEsi" },
+    "family/DIGITAL5070": { pence: 499, price: "price_1UltDjK6RIyYA8uFt46pKEsi" },
   },
 };
 
 /* Ключи сетки одни и те же в обоих режимах — этим проверяется, что тестовый каталог
    действительно повторяет боевой, а не «примерно похож». */
 const GRID_KEYS = Object.keys(ORTUS.live);
+
+/* ── ЦИФРОВОЙ ФАЙЛ и STRIPE MANAGED PAYMENTS (12.12.2026) — как у SKN (workers/design/worker.js) ──
+   Цифра: адрес доставки не собираем, файл выдаёт общий конвейер (digital_server.py) по Price.
+   Посетителю не из GB из стран списка оплату ведёт Stripe как продавец (сам платит НДС): параметр
+   managed_payments, версия API не старше basil, свой текст у кнопки оплаты запрещён — согласие на
+   мгновенную выдачу стоит на странице у кнопки. Список стран — зеркало fulfil.MP_TAX_COUNTRIES
+   (сверяет tools/digital_check.py). Выключить: переменная MANAGED_PAYMENTS = "off". */
+export const isDigital = (fmt) => /^DIGITAL\d{4}$/.test(fmt || "");
+export const MP_API_VERSION = "2025-03-31.basil";
+export const MP_TAX_COUNTRIES = new Set(("AM,AU,AZ,BN,GE,HK,ID,IL,IN,JP,KG,KR,KW,KZ,LA,MO,MY,NP,NZ,PH,QA,SA,SG,TH,TJ,TR,TW,VN," +
+  "CM,EG,GH,KE,NG,UG,ZA,ZM,ZW,AL,BY,CH,GB,GI,IS,LI,MD,NO,RS,UA," +
+  "AT,BE,BG,CY,CZ,DE,DK,EE,ES,FI,FR,GR,HR,HU,IE,IT,LT,LU,LV,MT,NL,PL,PT,RO,SE,SI,SK,BB,BM,KY,MX,VG,CA,US").split(","));
+export function managedFor(env, cfg, request, body, format) {
+  if (env.MANAGED_PAYMENTS === "off" || !isDigital(format)) return false;
+  let cc = String((request.cf && request.cf.country) || "").toUpperCase();
+  if (cfg.mode === "test" && body && typeof body.test_country === "string") cc = body.test_country.toUpperCase();
+  return cc !== "GB" && MP_TAX_COUNTRIES.has(cc);
+}
+const DIGITAL_SUBMIT_TEXT = "This is a digital file, not a printed poster: PNG and PDF, ready to download in about " +
+  "10 minutes and emailed to you. By paying you ask us to make it now and accept that the 14-day cancellation " +
+  "right ends once it is sent.";
 const MODE_KEY_RE = { test: /^(sk|rk)_test_/, live: /^(sk|rk)_live_/ };
 
 /* ⛔Куда возвращать при отмене оплаты — по продукту. Общий `/` терял контекст
@@ -335,13 +370,14 @@ function stripeBody(params) {
   return u;
 }
 
-async function stripe(env, path, params, idemKey) {
+async function stripe(env, path, params, idemKey, apiVersion) {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.STRIPE_KEY}`,
       "Content-Type": "application/x-www-form-urlencoded",
       ...(idemKey ? { "Idempotency-Key": idemKey } : {}),
+      ...(apiVersion ? { "Stripe-Version": apiVersion } : {}),
     },
     body: stripeBody(params),
   });
@@ -478,7 +514,7 @@ export async function onRequestPost({ request, env }) {
   // ── ПОВТОР С НЕИЗВЕСТНЫМ РЕЗУЛЬТАТОМ: тот же ключ, ТЕ ЖЕ параметры ──
   if (att) return await linkExisting(env, aKey, att, cfg, attempt);
 
-  return await createAttempt(env, aKey, attempt, cfg, item, content, fp, request);
+  return await createAttempt(env, aKey, attempt, cfg, item, content, fp, request, body);
 }
 
 /** Доводит до конца попытку, у которой результат создания сессии неизвестен.
@@ -503,7 +539,7 @@ async function linkExisting(env, aKey, att, cfg, attempt, fp) {
       console.log("attempt past auto-retry window", attempt);
       return json({ error: "needs_reconciliation" }, 409);
     }
-    const res = await stripe(env, "checkout/sessions", att.params, att.idem_key);
+    const res = await stripe(env, "checkout/sessions", att.params, att.idem_key, att.api_version);
     if (!res.ok || !res.data.url) {
       console.log("stripe retry failed", attempt, res.status);
       return json({ error: "checkout_unavailable" }, 503);
@@ -539,7 +575,7 @@ async function linkExisting(env, aKey, att, cfg, attempt, fp) {
     одновременных запросов с одной попыткой может быть несколько: двойной клик, две вкладки,
     повтор по таймауту. Проигравший гонку не создаёт вторую оплату, а идёт по метке
     победителя — тот же ключ, те же параметры, ТА ЖЕ сессия. */
-async function createAttempt(env, aKey, attempt, cfg, item, content, fp, request) {
+async function createAttempt(env, aKey, attempt, cfg, item, content, fp, request, body) {
   const id = await designIdFor(attempt, fp);
   const rec = {
     schema_version: SCHEMA_VERSION,
@@ -604,14 +640,30 @@ async function createAttempt(env, aKey, attempt, cfg, item, content, fp, request
     cancel_url: `${origin}${CANCEL_PATH[content.product] || "/"}`,
     // 26.09.2026: сайт открыт для США (решение юзера 25.09). Payment Links Ortus тут ни при чём —
     // боевой путь оплаты идёт ЭТИМ обработчиком, и до правки он пускал только GB (найдено ревью).
-    "shipping_address_collection[allowed_countries][0]": "GB",
-    "shipping_address_collection[allowed_countries][1]": "US",
     billing_address_collection: "required",
   };
+  const digital = isDigital(content.format);
+  const managed = managedFor(env, cfg, request, body, content.format);
+  const api_version = managed ? MP_API_VERSION : undefined;
+  if (digital) {
+    // ⛔ЦИФРА: адрес доставки не собираем; страну даёт платёжный адрес (fulfil.digital_country_problem)
+    params["metadata[delivery]"] = "digital";
+    params["metadata[brand]"] = "ortus";
+    params["metadata[product]"] = content.product;
+    if (managed) {
+      params["managed_payments[enabled]"] = "true";
+      params["metadata[mor]"] = "stripe";
+    } else {
+      params["custom_text[submit][message]"] = DIGITAL_SUBMIT_TEXT;
+    }
+  } else {
+    params["shipping_address_collection[allowed_countries][0]"] = "GB";
+    params["shipping_address_collection[allowed_countries][1]"] = "US";
+  }
   // ⛔КЛЮЧ ИДЕМПОТЕНТНОСТИ — ОТ ПОПЫТКИ, а не от id дизайна. Он обязан быть одинаковым у
   //   всех запросов одной попытки, включая одновременные.
   const idem_key = `att_${attempt}`;
-  const marker = { attempt, mode: cfg.mode, fp, design_id: id, idem_key, params, started_ms: Date.now() };
+  const marker = { attempt, mode: cfg.mode, fp, design_id: id, idem_key, params, api_version, started_ms: Date.now() };
 
   // ⛔МЕТКА ДО ВЫЗОВА STRIPE И ТОЛЬКО СОЗДАНИЕМ. Потеряется ответ — повтор найдёт метку,
   //   возьмёт ТЕ ЖЕ параметры и ТОТ ЖЕ ключ. Проиграем гонку — увидим null и пойдём по
@@ -652,7 +704,7 @@ async function createAttempt(env, aKey, attempt, cfg, item, content, fp, request
     return await linkExisting(env, aKey, winner, cfg, attempt, fp);
   }
 
-  const res = await stripe(env, "checkout/sessions", params, idem_key);
+  const res = await stripe(env, "checkout/sessions", params, idem_key, api_version);
   if (res.status === 409) {
     // ⚠️Stripe: по этому ключу уже идёт запрос. Второй такой же сейчас в полёте — ссылку
     //   не выдумываем, клиент повторит и получит ту же сессию.

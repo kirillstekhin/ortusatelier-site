@@ -36,7 +36,23 @@
     <h1>Your sky is on its way to paper.</h1>
     <p>Thank you — the minute is ours now. Here is exactly what happens next.</p>
   </div>
-  <div class="steps card">
+  <!-- ЦИФРОВОЙ ФАЙЛ (12.12.2026): печати нет — файл забирают прямо здесь; блок открывает скрипт внизу -->
+  <div class="steps card" id="ty-digital" hidden>
+    <div class="step"><span class="n">01</span><div>
+      <strong>We draw your file</strong>
+      <p>Computed for the details you entered and rendered print-ready: PNG at 300 dpi and a PDF. It takes about 10 minutes.</p></div></div>
+    <div class="step"><span class="n">02</span><div>
+      <strong>Download it here</strong>
+      <p id="ty-file-st">Preparing your file…</p>
+      <p id="ty-file-dl" hidden style="margin-top:12px">
+        <a id="ty-dl-png" href="#" style="display:inline-block;margin:0 10px 8px 0;padding:11px 20px;border-radius:3px;background:var(--copper,#b87333);color:#fff;text-decoration:none">Download PNG</a>
+        <a id="ty-dl-pdf" href="#" style="display:inline-block;margin:0 0 8px;padding:11px 20px;border-radius:3px;border:1px solid var(--copper,#b87333);color:inherit;text-decoration:none">Download PDF</a></p>
+      <p><button type="button" id="ty-file-check" hidden style="background:none;border:1px solid currentColor;color:inherit;border-radius:3px;padding:8px 16px;cursor:pointer;font:inherit">Check again</button></p></div></div>
+    <div class="step"><span class="n">03</span><div>
+      <strong>It is in your inbox too</strong>
+      <p>We email the same file to the address you paid with. Something wrong? Reply to that email and we send a corrected file free.</p></div></div>
+  </div>
+  <div class="steps card" id="ty-print">
     <div class="step"><span class="n">01</span><div>
       <strong>We draw your chart</strong>
       <p>Sun, Moon and eight planets computed for your exact minute and birthplace, set on the
@@ -79,6 +95,41 @@ try {
   sessionStorage.removeItem('ortus_family_draft_attempt');
   sessionStorage.removeItem('ortus_couple_draft_attempt');
 } catch (e) {}
+
+/* ЦИФРОВОЙ ФАЙЛ (12.12.2026). Файл выдаёт общий с Sky, That Night сервис по id оплаченной сессии:
+   state unknown — заказ печатный (страница остаётся как есть), иначе rendering / review / ready.
+   ⚠️Открытие страницы оплату не подтверждает: файл отдаётся только по оплаченной сессии, проверяет сервер. */
+(function () {
+  var sid = new URLSearchParams(location.search).get('session_id') || '';
+  if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(sid)) return;
+  var api = 'https://www.skythatnight.com/api/design/digital-file?session_id=' + encodeURIComponent(sid);
+  var st = document.getElementById('ty-file-st'), dl = document.getElementById('ty-file-dl'),
+      chk = document.getElementById('ty-file-check'), shown = false, tries = 0;
+  function show() {
+    if (shown) return; shown = true;
+    document.getElementById('ty-print').hidden = true;
+    document.getElementById('ty-digital').hidden = false;
+    document.querySelector('.hero h1').textContent = 'Your sky is being drawn.';
+    document.querySelector('.hero p').textContent = 'Payment received, thank you. Your digital file will be ready to download on this page in about 10 minutes, and we email it to you too.';
+    document.getElementById('ty-dl-png').href = api + '&f=png';
+    document.getElementById('ty-dl-pdf').href = api + '&f=pdf';
+  }
+  function poll() {
+    tries++;
+    fetch(api, { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !(d.digital === true || d.state === 'ready' || d.state === 'review')) return;   // печатный заказ — страница как есть
+      show();
+      if (d.state === 'ready') { st.textContent = 'Your file is ready. It is in your inbox too.'; dl.hidden = false; chk.hidden = true; return; }
+      if (d.state === 'review') { st.textContent = 'We are double-checking one detail of your order and will email your file shortly.'; chk.hidden = true; return; }
+      if (tries < 40) setTimeout(poll, 15000);
+      else { st.textContent = 'Still preparing. Check again in a minute, or look in your inbox.'; chk.hidden = false; }
+    }).catch(function () {
+      if (shown) { st.textContent = 'Could not check just now. Your file will arrive by email.'; chk.hidden = false; }
+    });
+  }
+  chk.addEventListener('click', function () { tries = 0; chk.hidden = true; st.textContent = 'Checking…'; poll(); });
+  poll();
+})();
 </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "2adb8d32ea504d02881a9715c38a0d0b"}'></script>
 </body>
