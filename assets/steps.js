@@ -75,13 +75,17 @@
     ev('land');
     if (DIG) landHint();
     watchDigital();
-    document.addEventListener('change', function (e) {
-      if (e.isTrusted && e.target && e.target.type === 'date' && e.target.closest && e.target.closest('#create')) ev('date');
-    }, true);
-    document.addEventListener('input', function (e) {
-      var id = e.target && e.target.id || '';
-      if (e.isTrusted && /^(ns-place|cp-[ab]-place)$/.test(id)) ev('place');
-    }, true);
+    /* 16.12 (Codex): дату считаем и по input; ввод имени — отдельный шаг name (на семье это первое поле,
+       раньше его не было видно вовсе). Значения не отправляются — только факт шага. */
+    ['change', 'input'].forEach(function (t) {
+      document.addEventListener(t, function (e) {
+        var el = e.target;
+        if (!e.isTrusted || !el || !el.closest || !el.closest('#create')) return;
+        if (el.type === 'date' && el.value) ev('date');
+        else if (/^(ns-place|cp-[ab]-place)$/.test(el.id || '')) ev('place');
+        else if (/^(ns-name|cp-[ab]-name|fc-family)$/.test(el.id || '') || (el.classList && el.classList.contains('m-name'))) ev('name');
+      }, true);
+    });
     document.addEventListener('click', function (e) {
       if (!e.isTrusted || !e.target || !e.target.closest) return;
       if (e.target.closest('#og-digital-buy')) ev('buy_digital');
