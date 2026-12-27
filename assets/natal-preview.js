@@ -175,7 +175,7 @@ function chart(dateStr, timeStr, lat, lon, tz) {
 /* ═══════════════ natal_poster.py — лист (порт 1:1) ═══════════════ */
 
 const W = 1050, CX = 525.0, CY = 590.0, RSKY = 475.0, PETAL_R = 295.0;
-const DISC_TOP = 115.0, TITLE_GAP = 125.0;   // канон 3:4: 115 + диск 950 + 125 + текстовый блок 210 = 1400
+const DISC_TOP = 80.0, TITLE_GAP = 117.0, TEXT_BLOCK = 253.0;   // канон 3:4: 80 + диск 950 + 117 + текстовый блок 253 = 1400 (27.12.2026)
 const ORBS = [[0, 6], [60, 5], [90, 6], [120, 6], [180, 6]];                    // аспект°, орб°
 const ORDER = ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'];
 const GLYPH_PATHS = {
@@ -583,10 +583,10 @@ function renderFrame(F, A, fadeFaint) {
      верху; у 4:5 (H=1312) заглавные ложились на кольцо. Диск масштабируется, сохраняя канон 3:4:
      верхнее поле DISC_TOP и зазор TITLE_GAP до заголовка; у 3:4 и 5:7 s=1 — без обёртки.
      ⚠️Формула и формат чисел — как в natal_poster.py (render); сверка — check_preview_parity.py. */
-  const sDisc = Math.min(1.0, (H - DISC_TOP - TITLE_GAP - 210.0) / (2 * RSKY));
+  const sDisc = Math.min(1.0, (H - DISC_TOP - TITLE_GAP - TEXT_BLOCK) / (2 * RSKY));
   let disc = discElements(t, gid, F, A, fadeFaint);
   if (F.extras && !A) disc = disc.concat(extraMarks(t, F.asc, F.extras));   // в анимации колесо ещё вращается — метки на готовом листе
-  if (sDisc < 1.0) {
+  {
     const dy = DISC_TOP + RSKY * sDisc - CY;
     disc = [`<g transform="translate(0,${dy.toFixed(2)}) translate(${CX},${CY}) scale(${sDisc.toFixed(5)}) `
             + `translate(${-CX},${-CY})">`, ...disc, '</g>'];
@@ -596,14 +596,14 @@ function renderFrame(F, A, fadeFaint) {
     `<defs>${defs.join('')}</defs>`,
     `<rect width="${W}" height="${H}" fill="${t.bg}"/>`,
     ...disc,
-    `<text x="${W / 2}" y="${H - 210}" text-anchor="middle" fill="${t.ink}" font-family="${TITLE_FONT}" `
+    `<text x="${W / 2}" y="${H - 253}" text-anchor="middle" fill="${t.ink}" font-family="${TITLE_FONT}" `
       + `font-weight="500" font-size="${tx.titleSize}" letter-spacing=".05em">${esc(tx.title)}</text>`,
-    `<text x="${W / 2}" y="${H - 155}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
+    `<text x="${W / 2}" y="${H - 202}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
       + `font-size="${tx.subSize}" letter-spacing=".2em">${esc(tx.sub)}</text>`,
-    `<line x1="${W / 2 - 105}" y1="${H - 115}" x2="${W / 2 + 105}" y2="${H - 115}" stroke="${t.accent}" stroke-width="2" opacity=".9"/>`,
-    `<text x="${W / 2}" y="${H - 70}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
+    `<line x1="${W / 2 - 105}" y1="${H - 166}" x2="${W / 2 + 105}" y2="${H - 166}" stroke="${t.accent}" stroke-width="2" opacity=".9"/>`,
+    `<text x="${W / 2}" y="${H - 125}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
       + `font-size="20" letter-spacing=".22em">${esc(tx.foot)}</text>`,
-    ...(tx.xline ? [`<text x="${W / 2}" y="${H - 36}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
+    ...(tx.xline ? [`<text x="${W / 2}" y="${H - 91}" text-anchor="middle" fill="${t.dim}" font-family="${META_FONT}" `
       + `font-size="${fitSize(tx.xline, null, 18, 0.18, 11)}" letter-spacing=".18em">${esc(tx.xline)}</text>`] : []),
     '</svg>',
   ].join('');
